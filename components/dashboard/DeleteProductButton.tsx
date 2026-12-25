@@ -52,12 +52,14 @@ export default function DeleteProductButton({
         type="button"
         onClick={handleDelete}
         disabled={loading}
-        className="rounded-md border border-red-200 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+        className="inline-flex items-center rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-600 transition hover:border-red-300 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {loading ? "Deleting..." : "Delete"}
       </button>
 
-      {error && <span className="ml-2 text-xs text-red-600">{error}</span>}
+      {error && (
+        <span className="ml-2 text-xs font-medium text-red-600">{error}</span>
+      )}
     </div>
   );
 }

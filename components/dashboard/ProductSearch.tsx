@@ -3,6 +3,8 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+import Icon from "@/components/icons";
+
 export default function ProductSearch() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -39,32 +41,41 @@ export default function ProductSearch() {
   return (
     <form
       onSubmit={handleSubmit}
-      className="mb-6 flex flex-wrap items-center gap-2"
+      className="flex flex-col gap-3 sm:flex-row sm:items-center"
     >
-      <input
-        type="text"
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-        placeholder="Search products..."
-        className="min-h-11 min-w-0 flex-1 basis-48 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-      />
+      <div className="relative min-w-0 flex-1">
+        <span className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-slate-400">
+          <Icon name="search" className="h-4 w-4" />
+        </span>
 
-      <button
-        type="submit"
-        className="min-h-11 rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white transition hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
-      >
-        Search
-      </button>
+        <input
+          type="text"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search by product name, brand, or ID..."
+          aria-label="Search products"
+          className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-100"
+        />
+      </div>
 
-      {search && (
+      <div className="flex items-center gap-2">
         <button
-          type="button"
-          onClick={handleClear}
-          className="min-h-11 rounded-lg border border-slate-300 bg-white px-5 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+          type="submit"
+          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-indigo-600 px-5 py-2 text-sm font-semibold text-white shadow-sm shadow-indigo-200 transition hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2"
         >
-          Clear
+          Search
         </button>
-      )}
+
+        {search && (
+          <button
+            type="button"
+            onClick={handleClear}
+            className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 bg-white px-5 py-2 text-sm font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2"
+          >
+            Clear
+          </button>
+        )}
+      </div>
     </form>
   );
 }

@@ -3,23 +3,28 @@ import "next-auth/jwt";
 import type { DefaultSession } from "next-auth";
 
 declare module "next-auth" {
-    interface User {
-        accessToken?: string;
-        role?: string;
-    }
+  interface User {
+    accessToken?: string;
+    refreshToken?: string;
+    accessTokenExpires?: number;
+    role?: string;
+  }
 
-    interface Session {
-        accessToken?: string;
-        user: {
-            id?: string;
-            role?: string;
-        } & DefaultSession["user"];
-    }
+  interface Session {
+    error?: "RefreshAccessTokenError";
+    user: {
+      id?: string;
+      role?: string;
+    } & DefaultSession["user"];
+  }
 }
 
 declare module "next-auth/jwt" {
-    interface JWT {
-        accessToken?: string;
-        role?: string;
-    }
+  interface JWT {
+    accessToken?: string;
+    refreshToken?: string;
+    accessTokenExpires?: number;
+    role?: string;
+    error?: "RefreshAccessTokenError";
+  }
 }

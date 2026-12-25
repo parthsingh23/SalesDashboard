@@ -1,13 +1,14 @@
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 
-import { authOptions } from "@/app/api/auth/[...nextauth]/route";
-import { getProduct } from "@/lib/api";
+import { authOptions, getServerToken } from "@/lib/auth";
+import { APIError, getProduct } from "@/lib/api";
 
-import Link from "next/link";
-
+import AppShell from "@/components/AppShell";
+import PageHeader from "@/components/PageHeader";
+import Icon from "@/components/icons";
 import ProductForm from "@/components/dashboard/ProductForm";
-import DashboardNav from "@/components/dashboard/DashboardNav";
 
 interface EditProductPageProps {
   params: Promise<{
@@ -18,61 +19,62 @@ interface EditProductPageProps {
 export default async function EditProductPage({
   params,
 }: EditProductPageProps) {
-  const session = await getServerSession(authOptions);
+  const [session, token] = await Promise.all([
+    getServerSession(authOptions),
+    getServerToken(),
+  ]);
+  const accessToken = token?.accessToken;
 
-  if (!session?.accessToken) {
-    redirect("/login");
+  if (!session || !accessToken) {
+    redirect("/login?expired=true");
   }
 
-  if (session.user.role !== "admin") {
+  if (session.user?.role !== "admin") {
     redirect("/products");
   }
 
   const { id } = await params;
-
   const productId = Number(id);
 
-  if (!Number.isInteger(productId)) {
+  if (!Number.isInteger(productId) || productId <= 0) {
     notFound();
   }
 
   let product;
 
   try {
-    product = await getProduct(productId, session.accessToken);
-  } catch {
+    product = await getProduct(productId, accessToken);
+  } catch (error) {
+    if (error instanceof APIError && error.status === 401) {
+      redirect("/login?expired=true");
+    }
+
     notFound();
   }
 
   return (
-    <main className="min-h-screen bg-gray-50 px-6 py-8">
-      <div className="mx-auto max-w-3xl">
-        <DashboardNav
-          userName={
-            session.user?.name ?? session.user?.email?.split("@")[0] ?? "User"
-          }
-          role={session.user?.role ?? "user"}
-        />
+    <AppShell
+      userName={
+        session.user?.name ?? session.user?.email?.split("@")[0] ?? "User"
+      }
+      role={session.user?.role ?? "viewer"}
+      width="narrow"
+    >
+      <Link
+        href="/products"
+        className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 transition hover:text-indigo-600"
+      >
+        <Icon name="arrow-left" className="h-4 w-4" />
+        Back to products
+      </Link>
 
-        <div className="mb-6">
-          <Link
-            href="/products"
-            className="text-sm font-medium text-indigo-600 hover:text-indigo-800"
-          >
-            ← Back to products
-          </Link>
+      <PageHeader
+        eyebrow="Edit product"
+        title="Edit Product"
+        description="Update the product details below. Changes are applied immediately."
+      />
 
-          <h1 className="mt-4 text-2xl font-bold tracking-tight text-slate-900">
-            Edit Product
-          </h1>
-
-          <p className="mt-1 text-sm text-slate-500">
-            Update the product details below.
-          </p>
-        </div>
-
-        <ProductForm mode="edit" product={product} />
-      </div>
-    </main>
+      <ProductForm mode="edit" product={product} />
+    </AppShell>
   );
 }

@@ -1,14 +1,18 @@
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { redirect } from "next/navigation";
 
-import KPICard from "@/components/KPICard";
-import RevenueChart from "@/components/RevenueChart";
+import AppShell from "@/components/AppShell";
 import BreakdownChart from "@/components/BreakdownChart";
-import TopProductsTable from "@/components/TopProductsTable";
+import ChannelBreakdown from "@/components/ChannelBreakdown";
 import DateRangeFilter from "@/components/DateRangeFilter";
-import DashboardNav from "@/components/dashboard/DashboardNav";
+import Icon from "@/components/icons";
+import KPICard from "@/components/KPICard";
+import PageHeader from "@/components/PageHeader";
+import RevenueChart from "@/components/RevenueChart";
+import TopProductsTable from "@/components/TopProductsTable";
 import DashboardAnalytics from "@/components/analytics/DashboardAnalytics";
+import { authOptions, getServerToken } from "@/lib/auth";
+import { isValidIsoDate } from "@/lib/validation";
 
 import {
   APIError,
@@ -16,6 +20,7 @@ import {
   getSalesTrend,
   getRegionSales,
   getCategorySales,
+  getChannelSales,
   getTopProducts,
 } from "@/lib/api";
 
@@ -27,17 +32,21 @@ interface HomeProps {
 }
 
 export default async function Home({ searchParams }: HomeProps) {
-  const session = await getServerSession(authOptions);
-  const accessToken = session?.accessToken;
+  const [session, token] = await Promise.all([
+    getServerSession(authOptions),
+    getServerToken(),
+  ]);
+  const accessToken = token?.accessToken;
 
-  if (!accessToken) {
-    redirect("/login");
+  if (!session || !accessToken) {
+    redirect("/login?expired=true");
   }
 
   const params = await searchParams;
-
-  const startDate = params.start_date;
-  const endDate = params.end_date;
+  const startDate = isValidIsoDate(params.start_date)
+    ? params.start_date
+    : undefined;
+  const endDate = isValidIsoDate(params.end_date) ? params.end_date : undefined;
 
   const range = {
     start_date: startDate,
@@ -48,113 +57,143 @@ export default async function Home({ searchParams }: HomeProps) {
   let trend;
   let regions;
   let categories;
+  let channels;
   let topProducts;
 
   try {
-    [kpis, trend, regions, categories, topProducts] = await Promise.all([
-      getKPIs(range, accessToken),
-      getSalesTrend("monthly", range, accessToken),
-      getRegionSales(range, accessToken),
-      getCategorySales(range, accessToken),
-      getTopProducts(10, range, accessToken),
-    ]);
+    [kpis, trend, regions, categories, channels, topProducts] =
+      await Promise.all([
+        getKPIs(range, accessToken),
+        getSalesTrend("monthly", range, accessToken),
+        getRegionSales(range, accessToken),
+        getCategorySales(range, accessToken),
+        getChannelSales(range, accessToken),
+        getTopProducts(10, range, accessToken),
+      ]);
   } catch (error) {
     if (error instanceof APIError && error.status === 401) {
-      redirect("/login");
+      redirect("/login?expired=true");
     }
 
     throw error;
   }
 
+  const rangeKey = `${startDate ?? ""}|${endDate ?? ""}`;
+
+  const periodLabel =
+    startDate && endDate
+      ? `${startDate} to ${endDate}`
+      : startDate
+        ? `From ${startDate}`
+        : endDate
+          ? `Up to ${endDate}`
+          : "All available data (2022–2024)";
+
   return (
-    <main className="min-h-screen bg-gradient-to-br from-indigo-50 via-slate-50 to-violet-50 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+    <AppShell
+      userName={
+        session.user?.name ?? session.user?.email?.split("@")[0] ?? "User"
+      }
+      role={session.user?.role ?? "viewer"}
+    >
       <DashboardAnalytics />
 
-      <div className="mx-auto w-full max-w-7xl">
-        <DashboardNav
-          userName={
-            session.user?.name ?? session.user?.email?.split("@")[0] ?? "User"
-          }
-          role={session.user?.role ?? "user"}
+      <PageHeader
+        eyebrow="Sales overview"
+        title="Sales Analytics Dashboard"
+        description="Track revenue, monitor sales performance, and discover your best-performing products and channels."
+        actions={
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-100 bg-white/80 px-3 py-1.5 text-xs font-semibold text-indigo-700 shadow-sm shadow-indigo-100/50">
+            <Icon name="calendar" className="h-3.5 w-3.5" />
+            {periodLabel}
+          </span>
+        }
+      />
+
+      <DateRangeFilter key={rangeKey} />
+
+      <section
+        aria-label="Key performance indicators"
+        className="mt-6 grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+      >
+        <KPICard
+          title="Total Revenue"
+          value={`₹${kpis.total_revenue.toLocaleString("en-IN", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          })}`}
+          accent="indigo"
+          icon={<Icon name="revenue" className="h-5 w-5" />}
+          hint="Gross revenue for the period"
         />
 
-        <header className="mb-7 flex flex-col gap-2">
-          <div className="inline-flex w-fit items-center gap-2 rounded-full border border-indigo-100 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
-            <span className="h-1.5 w-1.5 rounded-full bg-indigo-600" />
-            SALES OVERVIEW
-          </div>
+        <KPICard
+          title="Sales Records"
+          value={kpis.sales_records.toLocaleString("en-IN")}
+          accent="violet"
+          icon={<Icon name="orders" className="h-5 w-5" />}
+          hint="Transactions recorded in the period"
+        />
 
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-            Sales Analytics Dashboard
-          </h1>
+        <KPICard
+          title="Avg. Revenue / Record"
+          value={`₹${kpis.average_revenue_per_record.toLocaleString("en-IN", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          })}`}
+          accent="emerald"
+          icon={<Icon name="average" className="h-5 w-5" />}
+          hint="Average value per sales record"
+        />
 
-          <p className="max-w-2xl text-sm leading-6 text-slate-500 sm:text-base">
-            Track revenue, monitor sales performance, and discover your
-            best-performing products.
-          </p>
-        </header>
+        <KPICard
+          title="Top Category"
+          value={kpis.top_category}
+          accent="amber"
+          icon={<Icon name="category" className="h-5 w-5" />}
+          hint="Highest volume category"
+        />
+      </section>
 
-        <DateRangeFilter />
+      <section className="mt-6 min-w-0">
+        <RevenueChart
+          key={rangeKey}
+          initialData={trend}
+          startDate={startDate}
+          endDate={endDate}
+        />
+      </section>
 
-        <section
-          aria-label="Key performance indicators"
-          className="mt-6 grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
-        >
-          <KPICard
-            title="Total Revenue"
-            value={`₹${kpis.total_revenue.toLocaleString("en-IN", {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            })}`}
-          />
+      <section className="mt-6 min-w-0">
+        <ChannelBreakdown data={channels} />
+      </section>
 
-          <KPICard title="Orders" value={kpis.orders.toLocaleString("en-IN")} />
+      <section className="mt-6 grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-2">
+        <BreakdownChart
+          title="Units Sold by Region"
+          data={regions.map((item) => ({
+            name: item.region,
+            value: item.units_sold,
+          }))}
+        />
 
-          <KPICard
-            title="Average Order Value"
-            value={`₹${kpis.aov.toLocaleString("en-IN", {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            })}`}
-          />
+        <BreakdownChart
+          title="Units Sold by Category"
+          data={categories.map((item) => ({
+            name: item.category,
+            value: item.units_sold,
+          }))}
+        />
+      </section>
 
-          <KPICard title="Top Category" value={kpis.top_category} />
-        </section>
-
-        <section className="mt-6 min-w-0">
-          <RevenueChart
-            initialData={trend}
-            startDate={startDate}
-            endDate={endDate}
-          />
-        </section>
-
-        <section className="mt-6 grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-2">
-          <BreakdownChart
-            title="Units Sold by Region"
-            data={regions.map((item) => ({
-              name: item.region,
-              value: item.units_sold,
-            }))}
-          />
-
-          <BreakdownChart
-            title="Units Sold by Category"
-            data={categories.map((item) => ({
-              name: item.category,
-              value: item.units_sold,
-            }))}
-          />
-        </section>
-
-        <section className="mt-6 min-w-0">
-          <TopProductsTable
-            initialProducts={topProducts}
-            startDate={startDate}
-            endDate={endDate}
-          />
-        </section>
-      </div>
-    </main>
+      <section className="mt-6 min-w-0">
+        <TopProductsTable
+          key={rangeKey}
+          initialProducts={topProducts}
+          startDate={startDate}
+          endDate={endDate}
+        />
+      </section>
+    </AppShell>
   );
 }
