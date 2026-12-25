@@ -1,18 +1,18 @@
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/app/api/auth/[...nextauth]/route";
-
 import { NextRequest, NextResponse } from "next/server";
 
-const API_URL = process.env.API_URL;
+import { getServerToken } from "@/lib/auth";
+import { isValidIsoDate, parseGranularity } from "@/lib/validation";
 
 export async function GET(request: NextRequest) {
-  const session = await getServerSession(authOptions);
-  if (!session?.accessToken) {
+  const apiUrl = process.env.API_URL;
+  const token = await getServerToken(request);
+
+  if (!token?.accessToken) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   try {
-    if (!API_URL) {
+    if (!apiUrl) {
       return NextResponse.json(
         { error: "API_URL is not configured" },
         { status: 500 },
@@ -20,15 +20,25 @@ export async function GET(request: NextRequest) {
     }
 
     const searchParams = request.nextUrl.searchParams;
-
-    const granularity = searchParams.get("granularity") ?? "monthly";
-
+    const granularity = parseGranularity(searchParams.get("granularity"), "monthly");
     const startDate = searchParams.get("start_date");
-
     const endDate = searchParams.get("end_date");
 
-    const params = new URLSearchParams();
+    if ((startDate && !isValidIsoDate(startDate)) || (endDate && !isValidIsoDate(endDate))) {
+      return NextResponse.json(
+        { error: "Invalid date format. Expected YYYY-MM-DD." },
+        { status: 400 },
+      );
+    }
 
+    if (startDate && endDate && startDate > endDate) {
+      return NextResponse.json(
+        { error: "start_date cannot be later than end_date." },
+        { status: 400 },
+      );
+    }
+
+    const params = new URLSearchParams();
     params.set("granularity", granularity);
 
     if (startDate) {
@@ -40,11 +50,11 @@ export async function GET(request: NextRequest) {
     }
 
     const response = await fetch(
-      `${API_URL}/analytics/sales/trend?${params.toString()}`,
+      `${apiUrl}/analytics/sales/trend?${params.toString()}`,
       {
         cache: "no-store",
         headers: {
-          Authorization: `Bearer ${session.accessToken}`,
+          Authorization: `Bearer ${token.accessToken}`,
         },
       },
     );

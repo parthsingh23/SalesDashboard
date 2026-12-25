@@ -1,19 +1,18 @@
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/app/api/auth/[...nextauth]/route";
-
 import { NextRequest, NextResponse } from "next/server";
 
-const API_URL = process.env.API_URL;
+import { getServerToken } from "@/lib/auth";
+import { isValidIsoDate, parseLimit } from "@/lib/validation";
 
 export async function GET(request: NextRequest) {
-  const session = await getServerSession(authOptions);
+  const apiUrl = process.env.API_URL;
+  const token = await getServerToken(request);
 
-  if (!session?.accessToken) {
+  if (!token?.accessToken) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   try {
-    if (!API_URL) {
+    if (!apiUrl) {
       return NextResponse.json(
         { error: "API_URL is not configured" },
         { status: 500 },
@@ -21,16 +20,26 @@ export async function GET(request: NextRequest) {
     }
 
     const searchParams = request.nextUrl.searchParams;
-
-    const limit = searchParams.get("limit") ?? "10";
-
+    const limit = parseLimit(searchParams.get("limit"), 10, 1, 100);
     const startDate = searchParams.get("start_date");
-
     const endDate = searchParams.get("end_date");
 
-    const params = new URLSearchParams();
+    if ((startDate && !isValidIsoDate(startDate)) || (endDate && !isValidIsoDate(endDate))) {
+      return NextResponse.json(
+        { error: "Invalid date format. Expected YYYY-MM-DD." },
+        { status: 400 },
+      );
+    }
 
-    params.set("limit", limit);
+    if (startDate && endDate && startDate > endDate) {
+      return NextResponse.json(
+        { error: "start_date cannot be later than end_date." },
+        { status: 400 },
+      );
+    }
+
+    const params = new URLSearchParams();
+    params.set("limit", String(limit));
 
     if (startDate) {
       params.set("start_date", startDate);
@@ -41,11 +50,11 @@ export async function GET(request: NextRequest) {
     }
 
     const response = await fetch(
-      `${API_URL}/analytics/top?${params.toString()}`,
+      `${apiUrl}/analytics/top?${params.toString()}`,
       {
         cache: "no-store",
         headers: {
-          Authorization: `Bearer ${session.accessToken}`,
+          Authorization: `Bearer ${token.accessToken}`,
         },
       },
     );

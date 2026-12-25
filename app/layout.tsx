@@ -14,9 +14,12 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Sales Analytics Dashboard",
-  description: "Interactive sales analytics and business intelligence dashboard",
+  title: "Sales Intelligence | Analytics Dashboard",
+  description:
+    "Interactive sales analytics and business intelligence dashboard for tracking revenue and product performance.",
 };
+
+const gaId = process.env.NEXT_PUBLIC_GA_ID?.trim();
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
@@ -24,12 +27,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">
+      <body className="flex min-h-full flex-col font-sans">
         {children}
 
-        <GoogleAnalytics
-          gaId={process.env.NEXT_PUBLIC_GA_ID ?? ""}
-        />
+        {gaId ? <GoogleAnalytics gaId={gaId} /> : null}
       </body>
     </html>
   );

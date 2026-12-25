@@ -3,6 +3,7 @@ import type {
   SalesTrend,
   RegionSales,
   CategorySales,
+  ChannelSales,
   TopProduct,
   Granularity,
 } from "@/types/analytics";
@@ -14,11 +15,12 @@ import type {
   ProductListResponse,
 } from "@/types/product";
 
-const API_URL = process.env.API_URL;
-// const API_URL = "http://127.0.0.1:8000";
-
-if (!API_URL) {
-  throw new Error("API_URL is not configured");
+function getApiUrl(): string {
+  const apiUrl = process.env.API_URL;
+  if (!apiUrl) {
+    throw new Error("API_URL is not configured");
+  }
+  return apiUrl;
 }
 
 interface DateRange {
@@ -28,19 +30,49 @@ interface DateRange {
 
 export class APIError extends Error {
   status: number;
+  detail: string;
 
-  constructor(status: number) {
-    super(`API request failed: ${status}`);
+  constructor(status: number, detail?: string) {
+    super(detail || `API request failed: ${status}`);
     this.name = "APIError";
     this.status = status;
+    this.detail = detail || `API request failed: ${status}`;
   }
+}
+
+async function parseErrorDetail(response: Response): Promise<string> {
+  try {
+    const data = (await response.json()) as {
+      detail?: string | Array<{ msg?: string }>;
+      error?: string;
+    };
+
+    if (typeof data.detail === "string" && data.detail.trim()) {
+      return data.detail;
+    }
+
+    if (Array.isArray(data.detail) && data.detail.length > 0) {
+      const first = data.detail[0];
+      if (first && typeof first.msg === "string") {
+        return first.msg;
+      }
+    }
+
+    if (typeof data.error === "string" && data.error.trim()) {
+      return data.error;
+    }
+  } catch {
+    // Ignore non-JSON error responses
+  }
+
+  return `Request failed with status ${response.status}`;
 }
 
 function buildQuery(params: Record<string, string | number | undefined>) {
   const searchParams = new URLSearchParams();
 
   Object.entries(params).forEach(([key, value]) => {
-    if (value !== undefined) {
+    if (value !== undefined && value !== "") {
       searchParams.set(key, String(value));
     }
   });
@@ -48,18 +80,27 @@ function buildQuery(params: Record<string, string | number | undefined>) {
   return searchParams.toString();
 }
 
-async function fetchAPI<T>(endpoint: string, accessToken?: string): Promise<T> {
-  const response = await fetch(`${API_URL}${endpoint}`, {
+async function fetchAPI<T>(
+  endpoint: string,
+  accessToken?: string,
+  init?: RequestInit,
+): Promise<T> {
+  const apiUrl = getApiUrl();
+  const headers = new Headers(init?.headers);
+
+  if (accessToken) {
+    headers.set("Authorization", `Bearer ${accessToken}`);
+  }
+
+  const response = await fetch(`${apiUrl}${endpoint}`, {
     cache: "no-store",
-    headers: accessToken
-      ? {
-          Authorization: `Bearer ${accessToken}`,
-        }
-      : {},
+    ...init,
+    headers,
   });
 
   if (!response.ok) {
-    throw new APIError(response.status);
+    const detail = await parseErrorDetail(response);
+    throw new APIError(response.status, detail);
   }
 
   return response.json();
@@ -70,8 +111,9 @@ export async function getKPIs(
   accessToken?: string,
 ): Promise<KPIData> {
   const query = buildQuery({ ...range });
+  const suffix = query ? `?${query}` : "";
 
-  return fetchAPI<KPIData>(`/analytics/kpis?${query}`, accessToken);
+  return fetchAPI<KPIData>(`/analytics/kpis${suffix}`, accessToken);
 }
 
 export async function getSalesTrend(
@@ -92,9 +134,10 @@ export async function getRegionSales(
   accessToken?: string,
 ): Promise<RegionSales[]> {
   const query = buildQuery({ ...range });
+  const suffix = query ? `?${query}` : "";
 
   return fetchAPI<RegionSales[]>(
-    `/analytics/sales/by-region?${query}`,
+    `/analytics/sales/by-region${suffix}`,
     accessToken,
   );
 }
@@ -104,9 +147,23 @@ export async function getCategorySales(
   accessToken?: string,
 ): Promise<CategorySales[]> {
   const query = buildQuery({ ...range });
+  const suffix = query ? `?${query}` : "";
 
   return fetchAPI<CategorySales[]>(
-    `/analytics/sales/by-category?${query}`,
+    `/analytics/sales/by-category${suffix}`,
+    accessToken,
+  );
+}
+
+export async function getChannelSales(
+  range: DateRange = {},
+  accessToken?: string,
+): Promise<ChannelSales[]> {
+  const query = buildQuery({ ...range });
+  const suffix = query ? `?${query}` : "";
+
+  return fetchAPI<ChannelSales[]>(
+    `/analytics/sales/by-channel${suffix}`,
     accessToken,
   );
 }
@@ -150,20 +207,13 @@ export async function createProduct(
   product: ProductCreate,
   accessToken: string,
 ): Promise<Product> {
-  const response = await fetch(`${API_URL}/products/`, {
+  return fetchAPI<Product>("/products/", accessToken, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${accessToken}`,
     },
     body: JSON.stringify(product),
   });
-
-  if (!response.ok) {
-    throw new APIError(response.status);
-  }
-
-  return response.json();
 }
 
 export async function updateProduct(
@@ -171,36 +221,24 @@ export async function updateProduct(
   product: ProductUpdate,
   accessToken: string,
 ): Promise<Product> {
-  const response = await fetch(`${API_URL}/products/${productId}`, {
+  return fetchAPI<Product>(`/products/${productId}`, accessToken, {
     method: "PUT",
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${accessToken}`,
     },
     body: JSON.stringify(product),
   });
-
-  if (!response.ok) {
-    throw new APIError(response.status);
-  }
-
-  return response.json();
 }
 
 export async function deleteProduct(
   productId: number,
   accessToken: string,
 ): Promise<{ message: string }> {
-  const response = await fetch(`${API_URL}/products/${productId}`, {
-    method: "DELETE",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
+  return fetchAPI<{ message: string }>(
+    `/products/${productId}`,
+    accessToken,
+    {
+      method: "DELETE",
     },
-  });
-
-  if (!response.ok) {
-    throw new APIError(response.status);
-  }
-
-  return response.json();
+  );
 }

@@ -2,6 +2,8 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 
+import Icon from "@/components/icons";
+
 interface ProductPaginationProps {
   page: number;
   pageSize: number;
@@ -31,19 +33,31 @@ export default function ProductPagination({
   }
 
   return (
-    <div className="mt-4 flex flex-col gap-4 border-t border-gray-200 pt-4 text-sm text-gray-600 sm:flex-row sm:items-center sm:justify-between">
-      <div>
-        Showing {start}–{end} of {total}
-      </div>
+    <div className="mt-4 flex flex-col gap-4 rounded-2xl border border-slate-200/80 bg-white px-5 py-4 text-sm text-slate-600 shadow-sm shadow-slate-200/40 sm:flex-row sm:items-center sm:justify-between">
+      <p>
+        Showing{" "}
+        <span className="font-semibold text-slate-900">{start}</span>
+        &ndash;
+        <span className="font-semibold text-slate-900">{end}</span> of{" "}
+        <span className="font-semibold text-slate-900">
+          {total.toLocaleString("en-IN")}
+        </span>{" "}
+        products
+      </p>
 
-      <div className="flex items-center gap-2">
-        <label htmlFor="pageSize">Rows per page:</label>
+      <div className="flex flex-wrap items-center gap-2">
+        <label
+          htmlFor="pageSize"
+          className="text-xs font-medium text-slate-500"
+        >
+          Rows
+        </label>
 
         <select
           id="pageSize"
           value={pageSize}
           onChange={(event) => updatePagination(1, Number(event.target.value))}
-          className="rounded-md border border-gray-300 bg-white px-2 py-1.5 text-gray-900"
+          className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-sm text-slate-700 outline-none transition focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
         >
           <option value={25}>25</option>
           <option value={50}>50</option>
@@ -56,22 +70,24 @@ export default function ProductPagination({
           type="button"
           disabled={page === 1}
           onClick={() => updatePagination(page - 1, pageSize)}
-          className="rounded-md border border-gray-300 px-3 py-1.5 font-medium text-gray-700 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40"
+          className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
         >
+          <Icon name="chevron-left" className="h-3.5 w-3.5" />
           Previous
         </button>
 
-        <span className="min-w-[100px] text-center">
-          Page {page} of {totalPages}
+        <span className="min-w-[92px] text-center text-xs font-semibold text-slate-500">
+          Page {page} / {totalPages || 1}
         </span>
 
         <button
           type="button"
-          disabled={page === totalPages}
+          disabled={page === totalPages || totalPages === 0}
           onClick={() => updatePagination(page + 1, pageSize)}
-          className="rounded-md border border-gray-300 px-3 py-1.5 font-medium text-gray-700 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40"
+          className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
         >
           Next
+          <Icon name="chevron-right" className="h-3.5 w-3.5" />
         </button>
       </div>
     </div>

@@ -1,51 +1,90 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const API_URL = process.env.API_URL;
+const MAX_PASSWORD_BYTES = 72;
 
 export async function POST(request: NextRequest) {
+  const apiUrl = process.env.API_URL;
+
   try {
-    if (!API_URL) {
+    if (!apiUrl) {
       return NextResponse.json(
         { error: "API_URL is not configured" },
         { status: 500 },
       );
     }
 
-    const body = await request.json();
+    const body = (await request.json()) as {
+      email?: unknown;
+      password?: unknown;
+    };
 
-    const { email, password } = body;
+    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    const password = typeof body.password === "string" ? body.password : "";
 
     if (!email || !password) {
       return NextResponse.json(
-        { error: "Email and password are required" },
+        { error: "Email and password are required." },
         { status: 400 },
       );
     }
 
-    const params = new URLSearchParams();
-    params.set("email", email);
-    params.set("password", password);
+    if (password.length < 8) {
+      return NextResponse.json(
+        { error: "Password must be at least 8 characters long." },
+        { status: 400 },
+      );
+    }
 
-    const response = await fetch(
-      `${API_URL}/auth/register?${params.toString()}`,
-      {
-        method: "POST",
+    if (new TextEncoder().encode(password).length > MAX_PASSWORD_BYTES) {
+      return NextResponse.json(
+        { error: `Password must not exceed ${MAX_PASSWORD_BYTES} bytes.` },
+        { status: 400 },
+      );
+    }
+
+    const response = await fetch(`${apiUrl}/auth/register`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
       },
-    );
+      body: JSON.stringify({ email, password }),
+      cache: "no-store",
+    });
 
-    const data = await response.json();
+    const data = (await response.json().catch(() => ({}))) as {
+      detail?: string | Array<{ msg?: string }>;
+      message?: string;
+      user_id?: number;
+      email?: string;
+      role?: string;
+    };
 
     if (!response.ok) {
+      const errorMessage =
+        typeof data.detail === "string"
+          ? data.detail
+          : Array.isArray(data.detail) && data.detail[0]?.msg
+            ? data.detail[0].msg
+            : "Registration failed.";
+
       return NextResponse.json(
-        { error: data.detail || "Registration failed" },
+        { error: errorMessage },
         { status: response.status },
       );
     }
 
-    return NextResponse.json(data, { status: 201 });
+    return NextResponse.json(
+      {
+        message: data.message ?? "User registered successfully",
+        user_id: data.user_id,
+        email: data.email,
+        role: data.role,
+      },
+      { status: 201 },
+    );
   } catch {
     return NextResponse.json(
-      { error: "Failed to connect to backend" },
+      { error: "Failed to connect to backend." },
       { status: 500 },
     );
   }

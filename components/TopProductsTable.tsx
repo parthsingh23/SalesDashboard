@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import type { TopProduct } from "@/types/analytics";
+import { useRef, useState } from "react";
+
+import ChartCard from "@/components/ChartCard";
 import DataTable from "@/components/DataTable";
+import Icon from "@/components/icons";
+import type { TopProduct } from "@/types/analytics";
 
 interface TopProductsTableProps {
   initialProducts: TopProduct[];
@@ -25,154 +28,215 @@ export default function TopProductsTable({
   const [error, setError] = useState<string | null>(null);
 
   const [sortKey, setSortKey] = useState<SortKey>("units_sold");
-
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
+  const abortRef = useRef<AbortController | null>(null);
 
-  useEffect(() => {
-    async function loadProducts() {
-      try {
-        setLoading(true);
-        setError(null);
+  async function handleLimitChange(nextLimit: number) {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
 
-        const params = new URLSearchParams();
+    setLimit(nextLimit);
 
-        params.set("limit", String(limit));
+    if (nextLimit === 10) {
+      setProducts(initialProducts);
+      setError(null);
+      setLoading(false);
+      return;
+    }
 
-        if (startDate) {
-          params.set("start_date", startDate);
-        }
+    try {
+      setLoading(true);
+      setError(null);
 
-        if (endDate) {
-          params.set("end_date", endDate);
-        }
+      const params = new URLSearchParams();
+      params.set("limit", String(nextLimit));
 
-        const response = await fetch(`/api/analytics/top?${params.toString()}`);
+      if (startDate) {
+        params.set("start_date", startDate);
+      }
 
-        if (!response.ok) {
-          throw new Error("Failed to load top products");
-        }
+      if (endDate) {
+        params.set("end_date", endDate);
+      }
 
-        const data: TopProduct[] = await response.json();
+      const response = await fetch(`/api/analytics/top?${params.toString()}`, {
+        signal: controller.signal,
+      });
 
-        setProducts(data);
-      } catch {
-        setError("Failed to load top products.");
-      } finally {
+      if (!response.ok) {
+        throw new Error("Failed to load top products");
+      }
+
+      const data: TopProduct[] = await response.json();
+      setProducts(data);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return;
+      }
+      setError("Failed to load top products.");
+    } finally {
+      if (!controller.signal.aborted) {
         setLoading(false);
       }
     }
-
-    loadProducts();
-  }, [limit, startDate, endDate]);
+  }
 
   function handleSort(key: SortKey) {
     if (sortKey === key) {
       setSortDirection(sortDirection === "asc" ? "desc" : "asc");
     } else {
       setSortKey(key);
-      setSortDirection(key === "units_sold" ? "desc" : "asc");
+      setSortDirection("desc");
     }
   }
 
   const sortedProducts = [...products].sort((a, b) => {
-    let comparison = 0;
-
-    if (sortKey === "units_sold") {
-      comparison = a.units_sold - b.units_sold;
-    }
-
+    const comparison = a.units_sold - b.units_sold;
     return sortDirection === "asc" ? comparison : -comparison;
   });
+
+  const maxUnits = sortedProducts.reduce(
+    (max, item) => (item.units_sold > max ? item.units_sold : max),
+    0,
+  );
 
   function sortIndicator(key: SortKey) {
     if (sortKey !== key) {
       return "↕";
     }
-
     return sortDirection === "asc" ? "↑" : "↓";
   }
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-lg font-semibold text-gray-900">Top Products</h2>
-
-          <p className="mt-1 text-sm text-gray-500">
-            Products ranked by units sold
-          </p>
-        </div>
-
+    <ChartCard
+      title="Top Products"
+      description="Best-selling SKUs ranked by units sold in the selected period."
+      action={
         <div className="flex items-center gap-2">
           <label
             htmlFor="product-limit"
-            className="text-sm font-medium text-gray-700"
+            className="text-sm font-medium text-slate-600"
           >
             Show
           </label>
 
-          <input
+          <select
             id="product-limit"
-            type="number"
-            min="1"
-            max="30"
             value={limit}
-            onChange={(event) => {
-              const value = Number(event.target.value);
+            onChange={(event) => handleLimitChange(Number(event.target.value))}
+            className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-sm font-medium text-slate-700 outline-none transition focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
+          >
+            <option value={5}>5</option>
+            <option value={10}>10</option>
+            <option value={20}>20</option>
+            <option value={30}>30</option>
+          </select>
 
-              if (value >= 1 && value <= 30) {
-                setLimit(value);
-              }
-            }}
-            className="w-20 rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 outline-none focus:border-gray-500"
-          />
-
-          <span className="text-sm text-gray-500">products</span>
+          <span className="text-sm text-slate-500">SKUs</span>
         </div>
-      </div>
-
-      <div className="mt-6 overflow-x-auto">
+      }
+    >
+      <div className="-mx-4 -mb-4 overflow-hidden border-t border-slate-100 sm:-mx-6 sm:-mb-6">
         {loading && (
-          <div className="py-8 text-center text-gray-500">
+          <div className="flex items-center justify-center gap-2 py-12 text-sm text-slate-500">
+            <span className="h-4 w-4 animate-spin rounded-full border-2 border-indigo-200 border-t-indigo-600" />
             Loading products...
           </div>
         )}
 
-        {error && <div className="py-8 text-center text-red-600">{error}</div>}
+        {error && !loading && (
+          <div className="py-12 text-center text-sm font-medium text-red-600">
+            {error}
+          </div>
+        )}
 
-        {!loading && !error && (
+        {!loading && !error && sortedProducts.length === 0 && (
+          <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-400">
+              <Icon name="package" className="h-5 w-5" />
+            </span>
+            <p className="text-sm font-semibold text-slate-700">
+              No product sales yet
+            </p>
+            <p className="text-xs text-slate-500">
+              Try a different reporting period.
+            </p>
+          </div>
+        )}
+
+        {!loading && !error && sortedProducts.length > 0 && (
           <DataTable
             headers={[
-              "SL NO.",
-              <button key="product-id">Product ID</button>,
+              "Rank",
+              "SKU / Product",
+              "Relative Volume",
               <div key="units-sold" className="text-right">
                 <button
                   type="button"
                   onClick={() => handleSort("units_sold")}
-                  className="font-semibold"
+                  className="inline-flex items-center gap-1 font-semibold uppercase tracking-[0.08em] text-slate-500 transition-colors hover:text-indigo-600"
                 >
-                  Units Sold {sortIndicator("units_sold")}
+                  Units Sold
+                  <span className="text-[10px] text-slate-400">
+                    {sortIndicator("units_sold")}
+                  </span>
                 </button>
               </div>,
             ]}
           >
-            {sortedProducts.map((product, index) => (
-              <tr
-                key={product.product_id}
-                className="border-b border-gray-200 last:border-0"
-              >
-                <td className="px-4 py-3">{index + 1}</td>
+            {sortedProducts.map((product, index) => {
+              const widthPct =
+                maxUnits > 0 ? (product.units_sold / maxUnits) * 100 : 0;
 
-                <td className="px-4 py-3 font-medium">{product.product_id}</td>
+              return (
+                <tr
+                  key={product.product_id}
+                  className="transition-colors hover:bg-indigo-50/40"
+                >
+                  <td className="px-5 py-3.5">
+                    <span
+                      className={`inline-flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold tabular-nums ${
+                        index < 3
+                          ? "bg-indigo-600 text-white shadow-sm shadow-indigo-200"
+                          : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {index + 1}
+                    </span>
+                  </td>
 
-                <td className="px-4 py-3 text-right">
-                  {product.units_sold.toLocaleString("en-IN")}
-                </td>
-              </tr>
-            ))}
+                  <td className="px-5 py-3.5">
+                    <p className="font-semibold text-slate-900">
+                      {product.product_name || product.product_id}
+                    </p>
+                    {product.product_name && (
+                      <p className="font-mono text-[11px] text-slate-400">
+                        {product.product_id}
+                      </p>
+                    )}
+                  </td>
+
+                  <td className="w-48 px-5 py-3.5">
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          index < 3 ? "bg-indigo-600" : "bg-indigo-300"
+                        }`}
+                        style={{ width: `${Math.max(widthPct, 4)}%` }}
+                      />
+                    </div>
+                  </td>
+
+                  <td className="px-5 py-3.5 text-right font-semibold text-slate-900 tabular-nums">
+                    {product.units_sold.toLocaleString("en-IN")}
+                  </td>
+                </tr>
+              );
+            })}
           </DataTable>
         )}
       </div>
-    </div>
+    </ChartCard>
   );
 }

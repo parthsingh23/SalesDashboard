@@ -1,28 +1,31 @@
-import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
+import { NextRequest, NextResponse } from "next/server";
 
-import { authOptions } from "@/app/api/auth/[...nextauth]/route";
-import { updateProduct, deleteProduct } from "@/lib/api";
+import { getServerToken } from "@/lib/auth";
+import { APIError, deleteProduct, updateProduct } from "@/lib/api";
 
 export async function PUT(
-  request: Request,
+  request: NextRequest,
   context: {
     params: Promise<{ id: string }>;
   },
 ) {
-  const session = await getServerSession(authOptions);
+  const token = await getServerToken(request);
 
-  if (!session?.accessToken) {
+  if (!token?.accessToken) {
+    return NextResponse.json({ detail: "Unauthorized" }, { status: 401 });
+  }
+
+  if (token.role !== "admin") {
     return NextResponse.json(
-      { detail: "Unauthorized" },
-      { status: 401 },
+      { detail: "Admin access required" },
+      { status: 403 },
     );
   }
 
   const { id } = await context.params;
   const productId = Number(id);
 
-  if (!Number.isInteger(productId)) {
+  if (!Number.isInteger(productId) || productId <= 0) {
     return NextResponse.json(
       { detail: "Invalid product ID" },
       { status: 400 },
@@ -31,48 +34,47 @@ export async function PUT(
 
   try {
     const body = await request.json();
-
-    const product = await updateProduct(
-      productId,
-      body,
-      session.accessToken,
-    );
+    const product = await updateProduct(productId, body, token.accessToken);
 
     return NextResponse.json(product);
   } catch (error) {
-    console.error("Failed to update product:", error);
+    if (error instanceof APIError) {
+      return NextResponse.json(
+        { detail: error.detail },
+        { status: error.status },
+      );
+    }
 
     return NextResponse.json(
-      {
-        detail:
-          error instanceof Error
-            ? error.message
-            : "Failed to update product",
-      },
+      { detail: "Failed to update product" },
       { status: 500 },
     );
   }
 }
 
 export async function DELETE(
-  request: Request,
+  request: NextRequest,
   context: {
     params: Promise<{ id: string }>;
   },
 ) {
-  const session = await getServerSession(authOptions);
+  const token = await getServerToken(request);
 
-  if (!session?.accessToken) {
+  if (!token?.accessToken) {
+    return NextResponse.json({ detail: "Unauthorized" }, { status: 401 });
+  }
+
+  if (token.role !== "admin") {
     return NextResponse.json(
-      { detail: "Unauthorized" },
-      { status: 401 },
+      { detail: "Admin access required" },
+      { status: 403 },
     );
   }
 
   const { id } = await context.params;
   const productId = Number(id);
 
-  if (!Number.isInteger(productId)) {
+  if (!Number.isInteger(productId) || productId <= 0) {
     return NextResponse.json(
       { detail: "Invalid product ID" },
       { status: 400 },
@@ -80,22 +82,19 @@ export async function DELETE(
   }
 
   try {
-    const result = await deleteProduct(
-      productId,
-      session.accessToken,
-    );
+    const result = await deleteProduct(productId, token.accessToken);
 
     return NextResponse.json(result);
   } catch (error) {
-    console.error("Failed to delete product:", error);
+    if (error instanceof APIError) {
+      return NextResponse.json(
+        { detail: error.detail },
+        { status: error.status },
+      );
+    }
 
     return NextResponse.json(
-      {
-        detail:
-          error instanceof Error
-            ? error.message
-            : "Failed to delete product",
-      },
+      { detail: "Failed to delete product" },
       { status: 500 },
     );
   }
