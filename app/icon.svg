@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Sales Intelligence">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366f1" />
+      <stop offset="52%" stop-color="#4f46e5" />
+      <stop offset="100%" stop-color="#7c3aed" />
+    </linearGradient>
+    <radialGradient id="glow" cx="22%" cy="18%" r="65%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <!-- Rounded indigo-violet app tile matching Brand.tsx -->
+  <rect width="64" height="64" rx="16" fill="url(#bg)" />
+  <rect width="64" height="64" rx="16" fill="url(#glow)" />
+
+  <!-- Ascending sales bars -->
+  <rect x="13" y="39" width="9" height="13" rx="3" fill="#ffffff" fill-opacity="0.68" />
+  <rect x="27.5" y="32" width="9" height="20" rx="3" fill="#ffffff" fill-opacity="0.86" />
+  <rect x="42" y="25" width="9" height="27" rx="3" fill="#ffffff" />
+
+  <!-- Upward growth trend line & peak indicator -->
+  <path
+    d="M15 29 L28.5 20 L36 23 L48.5 11.5"
+    fill="none"
+    stroke="#ffffff"
+    stroke-width="3.4"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M42.5 11 H49 V17.5"
+    fill="none"
+    stroke="#ffffff"
+    stroke-width="3.4"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>
